@@ -77,6 +77,35 @@ for n in $dispatched; do
 done
 [ -n "$outstanding" ] || pass
 
+# A background subagent or command still running is the honest reason to stop: the harness wakes
+# this session when it finishes, so there is no empty slot to fill. Claude Code writes each launch
+# (`agentId: X`, `resumedAgentId":"X"`, `background with ID: X`) and each finish (`<task-id>X`)
+# into the transcript. An id whose last launch comes after its last finish is still running.
+# Other harnesses write none of these markers, so for them this never passes. Only the transcript's
+# tail is read, because it grows to tens of MB and the hook has a 10 s budget.
+running() {
+  tail -c 8000000 "$1" | awk '
+    function last(re,   s, m) {
+      s = $0
+      while (match(s, re)) {
+        m = substr(s, RSTART, RLENGTH); sub(/.*[^a-z0-9]/, "", m)
+        if (re ~ /task-id/) done[m] = NR; else began[m] = NR
+        s = substr(s, RSTART + RLENGTH)
+      }
+    }
+    {
+      last("agentId: [a-z0-9]+")
+      last("resumedAgentId[^a-z0-9]+[a-z0-9]+")
+      last("background with ID: [a-z0-9]+")
+      last("<task-id>[a-z0-9]+")
+    }
+    END { for (id in began) if (began[id] > done[id]) exit 0; exit 1 }
+  '
+}
+if [ -n "$transcript" ] && [ -r "$transcript" ] && running "$transcript"; then
+  pass
+fi
+
 # Anti-wedge: if the ledger has not changed since the last two blocks, let it through.
 state=$(md5 -q "$ledger" 2>/dev/null || md5sum "$ledger" 2>/dev/null | cut -d' ' -f1)
 stamp="$workspace/.idle-check-state"

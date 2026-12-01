@@ -122,4 +122,24 @@ assert "task(s) 1" in kiro(repo, home, "sess_mine"), "the owning Kiro session mu
 repo, _ = repo_with("Task 1: dispatched\n", name="kiro-plan")
 assert kiro(repo, home, "sess_unknown") is not None, "no transcript found must fall back to blocking"
 
+# A background subagent or command still running lets the stop through: no slot is idle.
+def transcript(*lines):
+    t = pathlib.Path(tempfile.mkdtemp()) / "t.jsonl"
+    body = ("reading .superpowers/sdd/run-plan/progress.md",) + lines
+    t.write_text("".join(json.dumps({"text": l}) + "\n" for l in body))
+    return json.dumps({"transcript_path": str(t)})
+
+def fresh():
+    return repo_with("Task 1: dispatched\n", name="run-plan")[0]
+
+launched = "Async agent launched successfully.\nagentId: a1b2c3 (internal ID)"
+finished = "<task-notification>\n<task-id>a1b2c3</task-id>\n<status>completed</status>"
+resumed = '{"success":true,"resumedAgentId":"a1b2c3"}'
+assert blocks(fresh(), transcript(launched)) is None, "a running subagent must not be blocked"
+assert blocks(fresh(), transcript(launched, finished)) is not None, "a finished one must be"
+assert blocks(fresh(), transcript(launched, finished, resumed)) is None, "a resumed one runs again"
+bg = "Command running in background with ID: bx9."
+assert blocks(fresh(), transcript(bg)) is None, "a running background command counts too"
+assert blocks(fresh(), transcript(bg, "<task-id>bx9</task-id>")) is not None
+
 print("ok")

@@ -45,13 +45,14 @@ Kiro sends no transcript path, so ownership is read from the session's own messa
 
 ## Escape hatches
 
-A `Stop` hook that cannot be satisfied wedges the session, so there are four ways out:
+A `Stop` hook that cannot be satisfied wedges the session, so there are five ways out:
 
 | | |
 |---|---|
 | `touch <workspace>/PAUSE` | This plan stops blocking, permanently. |
 | Every task has a `complete` line | Nothing to block on. |
 | Second stop on an unchanged ledger | Let through. The honest reason for a repeat stop is almost always "waiting on a running subagent", and a guard that argues with that is noise. Real progress changes the ledger and re-arms it. |
+| A background subagent or command is still running | Let through. The harness wakes the session when it finishes, so no slot is idle. Claude Code writes each launch and each finish into the transcript, and an id launched after its last finish is still running. |
 | Another session owns the run | Silent. Two sessions in one repo share the newest ledger; blocking the one that is *not* executing the plan tells the wrong controller to dispatch, which risks two controllers on one task. Ownership is decided by whether this session's transcript ever names the workspace. |
 
 The guard never fails a stop — on any error it exits 0 and stays out of the way.
